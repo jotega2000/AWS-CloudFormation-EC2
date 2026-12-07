@@ -1,0 +1,159 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: >
+  Secure multi-AZ EC2 application deployment using AWS
+  CloudFormation within an existing VPC architecture.
+
+Parameters:
+
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing project VPC
+
+  PrivateSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Private application subnet in AZ1
+
+  PrivateSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+    Description: Private application subnet in AZ2
+
+  BastionSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Existing bastion security group
+
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Default: bastion
+    Description: Existing EC2 SSH key pair
+
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+Resources:
+
+  App1SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow SSH from bastion server
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref BastionSecurityGroupId
+          Description: SSH from bastion only
+      Tags:
+        - Key: Name
+          Value: App1-SG
+
+  App2SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow ICMP echo requests from App1
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: icmp
+          FromPort: 8
+          ToPort: 0
+          SourceSecurityGroupId: !Ref App1SecurityGroup
+          Description: Ping from App1 only
+      Tags:
+        - Key: Name
+          Value: App2-SG
+
+  AppInstance1:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: false
+          DeviceIndex: '0'
+          SubnetId: !Ref PrivateSubnet1Id
+          GroupSet:
+            - !Ref App1SecurityGroup
+
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+
+      Tags:
+        - Key: Name
+          Value: App-Server-1
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+  AppInstance2:
+    Type: AWS::EC2::Instance
+    Properties:
+      InstanceType: t3.micro
+      ImageId: !Ref LatestAmiId
+      KeyName: !Ref KeyName
+
+      NetworkInterfaces:
+        - AssociatePublicIpAddress: false
+          DeviceIndex: '0'
+          SubnetId: !Ref PrivateSubnet2Id
+          GroupSet:
+            - !Ref App2SecurityGroup
+
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+
+      Tags:
+        - Key: Name
+          Value: App-Server-2
+        - Key: Environment
+          Value: Development
+        - Key: ManagedBy
+          Value: CloudFormation
+
+Outputs:
+
+  AppInstance1Id:
+    Description: Application server 1 instance ID
+    Value: !Ref AppInstance1
+
+  AppInstance1PrivateIP:
+    Description: Application server 1 private IP
+    Value: !GetAtt AppInstance1.PrivateIp
+
+  AppInstance2Id:
+    Description: Application server 2 instance ID
+    Value: !Ref AppInstance2
+
+  AppInstance2PrivateIP:
+    Description: Application server 2 private IP
+    Value: !GetAtt AppInstance2.PrivateIp
+
+  App1SecurityGroupId:
+    Description: Application server 1 security group
+    Value: !Ref App1SecurityGroup
+
+  App2SecurityGroupId:
+    Description: Application server 2 security group
+    Value: !Ref App2SecurityGroup

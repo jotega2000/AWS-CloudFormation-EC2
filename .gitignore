@@ -1,0 +1,23 @@
+# Private keys and certificates
+*.pem
+*.key
+*.ppk
+*.pfx
+
+# Credentials and environment variables
+.env
+.env.*
+credentials
+.aws/
+
+# Deployment parameters
+parameters.local.json
+
+# Logs and backups
+*.log
+*.bak
+*-backup.*
+
+# Operating system files
+.DS_Store
+Thumbs.db
